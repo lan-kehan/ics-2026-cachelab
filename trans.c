@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include "cachelab.h"
 
+#define Bl 17
+
 int is_transpose(int M, int N, int A[N][M], int B[M][N]);
 
 /*
@@ -22,6 +24,74 @@ int is_transpose(int M, int N, int A[N][M], int B[M][N]);
 char transpose_submit_desc[] = "Transpose submission";
 void transpose_submit(int M, int N, int A[N][M], int B[M][N])
 {
+    int tmp[8];
+    if (M == 32 && N == 32) {
+        for (int i = 0; i < 4; ++i) {
+            for (int j = 0; j < 4; ++j) {
+                for (int k = 0; k < 8; ++k) {
+                    for (int l = 0; l < 8; ++l) {
+                        tmp[l] = A[i * 8 + k][j * 8 + l];
+                    }
+                    for (int l = 0; l < 8; ++l) {
+                        B[j * 8 + l][i * 8 + k] = tmp[l];
+                    }
+                }
+            }
+        }
+    }
+    if (M == 61 && N == 67) {
+        for (int ii = 0; ii < N; ii += Bl) {
+            for (int jj = 0; jj < M; jj += Bl) {
+                for (int i = ii; i < N && i < ii + Bl; ++i){
+                    for (int j = jj ; j < M && j < jj + Bl; ++j){
+                        B[j][i] = A[i][j];
+                    }
+                }
+            }
+        }
+    }
+    if (M == 64 && N == 64) {
+        for (int ii = 0; ii < N; ii += 8) {
+            for (int jj = 0; jj < M; jj += 8) {
+                // step1, pick first 4 rows of A, A11 T -> B11, A12 T -> B12
+                for (int k = 0; k < 4; ++k){
+                    for (int l = 0; l < 8; ++l){
+                        tmp[l] = A[ii + k][jj + l];
+                    }
+                    for (int l = 0; l < 4; ++l) {
+                        B[jj + l][ii + k] = tmp[l];
+                    }
+                    for (int l = 4; l < 8; ++l) {
+                        B[jj + l - 4][ii + k + 4] = tmp[l];
+                    }
+                }
+                // step2, read A21 one col, B12 one row, write B12 one row, B21 one row
+                for (int k = 0; k < 4; ++k){
+                    for (int l = 0; l < 4; ++l){
+                        tmp[l] = A[ii + 4 + l][jj + k];
+                    }
+                    for (int l = 4; l < 8; ++l) {
+                        tmp[l] = B[jj + k][ii + l];
+                    }
+                    for (int l = 0; l < 4; ++l) {
+                        B[jj + k][ii + 4 + l] = tmp[l];
+                    }
+                    for (int l = 4; l < 8; ++l) {
+                        B[jj + 4 + k][ii + l - 4] = tmp[l];
+                    }
+                }
+                // step 3 trans A22 to B22
+                for (int k = 0; k < 4; ++k){
+                    for (int j = 0; j < 4; ++j) {
+                        tmp[j] = A[ii + 4 + k][jj + 4 + j];
+                    }
+                    for (int j = 0; j < 4; ++j) {
+                        B[jj + 4 + j][ii + 4 + k] = tmp[j]; 
+                    }
+                }
+            }
+        }        
+    }
 }
 
 /*
